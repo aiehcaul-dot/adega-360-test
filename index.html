@@ -1,0 +1,42 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex,nofollow"><title>Adega · 360°</title>
+<style>*{box-sizing:border-box}body{background:#171715;color:#fff;margin:0;font:14px system-ui}canvas{display:block;width:100%;height:100dvh;touch-action:none;cursor:grab}nav,aside{position:fixed;left:50%;transform:translateX(-50%);background:#171716df;border:1px solid #fff3;border-radius:30px;white-space:nowrap;display:flex;align-items:center;gap:3px;padding:5px;backdrop-filter:blur(12px)}nav{bottom:calc(18px + env(safe-area-inset-bottom))}aside{top:calc(14px + env(safe-area-inset-top));padding:9px 15px;font-size:12px;pointer-events:none}button{font:600 13px system-ui;color:white;background:transparent;border:0;border-radius:25px;height:41px;min-width:40px;padding:0 11px;cursor:pointer}button[aria-pressed=true]{color:#181818;background:#fff}button:active{background:#fff3}button:disabled{opacity:.5}#full{font-size:21px}nav{max-width:98vw;overflow:auto}</style>
+<canvas></canvas><aside>Carregando panorama…</aside><nav><button id="png">PNG</button><button id="jpg">JPEG</button><button id="m">−</button><button id="p">+</button><button id="reset">Início</button><button id="full" aria-label="Tela cheia">⛶</button></nav>
+<script>
+const $=s=>document.querySelector(s),c=$('canvas'),info=$('aside'),g=c.getContext('webgl',{alpha:false,antialias:false})
+if(!g){info.textContent="WebGL indisponível · toque para abrir a imagem";c.onclick=()=>location.href='adega.png';throw Error('WebGL')}
+const a=g.createProgram()
+function shader(t,s){let h=g.createShader(t);g.shaderSource(h,s);g.compileShader(h);if(!g.getShaderParameter(h,g.COMPILE_STATUS))throw Error(g.getShaderInfoLog(h));g.attachShader(a,h)}
+shader(g.VERTEX_SHADER,'attribute vec2 v;varying vec2 q;void main(){q=v;gl_Position=vec4(v,0.,1.);}')
+shader(g.FRAGMENT_SHADER,'precision highp float;varying vec2 q;uniform vec4 u;uniform sampler2D tex;void main(){vec3 d=normalize(vec3(q.x*u.z*u.w,q.y*u.w,1.));float y=d.y*cos(u.y)+d.z*sin(u.y);float z=d.z*cos(u.y)-d.y*sin(u.y);gl_FragColor=texture2D(tex,vec2(.5+(atan(d.x,z)+u.x)/6.2831853,.5-asin(clamp(y,-1.,1.))/3.14159265));}')
+g.linkProgram(a);g.useProgram(a);g.bindBuffer(g.ARRAY_BUFFER,g.createBuffer());g.bufferData(g.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),g.STATIC_DRAW);let j=g.getAttribLocation(a,'v');g.enableVertexAttribArray(j);g.vertexAttribPointer(j,2,g.FLOAT,false,0,0)
+g.bindTexture(g.TEXTURE_2D,g.createTexture());
+let x=-.15,y=0,z=.6,ready=false,count=0,points=new Map(),timer
+function draw(){if(!ready)return;g.uniform4f(g.getUniformLocation(a,'u'),x,y,c.width/c.height,z);g.drawArrays(g.TRIANGLES,0,3)}
+window.onresize=()=>{let k=Math.min(devicePixelRatio||1,4096/Math.max(c.clientWidth,c.clientHeight));c.width=c.clientWidth*k;c.height=c.clientHeight*k;g.viewport(0,0,c.width,c.height);draw()};window.onresize()
+async function load(ext){
+ const id=++count;info.textContent='Carregando '+ext.toUpperCase()+'…'
+ let im=new Image();im.src='adega.'+ext
+ try{await im.decode();if(id!==count)return
+ let w=Math.min(im.width,g.getParameter(g.MAX_TEXTURE_SIZE))
+ while(w>=2048){
+ let src=im;if(w<im.width){src=document.createElement('canvas');src.width=w;src.height=w/2;src.getContext('2d').drawImage(im,0,0,w,w/2)}
+ g.texImage2D(g.TEXTURE_2D,0,g.RGBA,g.RGBA,g.UNSIGNED_BYTE,src);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_T,g.CLAMP_TO_EDGE);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,g.LINEAR)
+ if(!g.getError()&&!g.isContextLost())break;w/=2}
+ if(w<2048)throw Error()
+ ready=true;draw();for(let k of ['jpg','png'])$('#'+k).setAttribute('aria-pressed',k===ext)
+ info.textContent=(ext==='jpg'?'JPEG':'PNG')+' · '+w+' × '+w/2+' · Arraste para explorar'
+ }catch(e){if(id===count)info.textContent='Falha ao abrir '+ext.toUpperCase()+' · tente outro formato'}
+}
+for(let k of ['jpg','png'])$('#'+k).onclick=()=>load(k)
+function zoom(k){z=Math.min(1.25,Math.max(.16,z*k));draw()}
+function dist(){let [a,b]=points.values();return Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY)}
+c.onpointerdown=e=>{points.set(e.pointerId,e);c.setPointerCapture(e.pointerId)}
+c.onpointermove=e=>{let last=points.get(e.pointerId);if(!last)return
+ if(points.size===2){let d=dist();points.set(e.pointerId,e);zoom(Math.max(1,d)/Math.max(1,dist()));return}
+ x-=(e.clientX-last.clientX)*2*z/c.clientHeight;y=Math.max(-1.57,Math.min(1.57,y+(e.clientY-last.clientY)*2*z/c.clientHeight));points.set(e.pointerId,e);draw()}
+c.onpointerup=c.onpointercancel=c.onlostpointercapture=e=>points.delete(e.pointerId)
+c.onwheel=e=>{e.preventDefault();zoom(e.deltaY>0?1.1:.91)}
+$('#p').onclick=()=>zoom(.8);$('#m').onclick=()=>zoom(1.25);$('#reset').onclick=()=>{x=-.15;y=0;z=.6;draw()}
+$('#full').hidden=!document.fullscreenEnabled;$('#full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()
+load(location.hash==='#jpg'?'jpg':'png')
+</script></html>
